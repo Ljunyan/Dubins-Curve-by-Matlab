@@ -37,47 +37,19 @@
 
 - https://blog.csdn.net/weixin_42301220/article/details/125328823?ops_request_misc=elastic_search_misc&request_id=9b2111212edb2188b43a29ad001116cb&biz_id=0&utm_medium=distribute.pc_search_result.none-task-blog-2~all~top_positive~default-1-125328823-null-null.142^v102^pc_search_result_base3&utm_term=dubins&spm=1018.2226.3001.4187
 
+## **效果图**
 
-## 实验方法（Dubins 曲线原理与计算要点）
+下面展示了本项目在计算六类 Dubins 路径候选（`LSL`, `LSR`, `RSL`, `RSR`, `RLR`, `LRL`）时得到的示例效果图。
 
-Dubins 曲线是在满足曲率上界约束且规定始末切线方向条件下，连接平面上两点的最短前进路径（车辆只能向前行驶）。Dubins 1957 年证明，任意两点间的最短路径由最大曲率圆弧（左转或右转）和直线段的组合构成，且不超过三个原始运动段。原始运动记号为：`R`（右转）、`S`（直行）、`L`（左转）。最优轨迹只能为下面六种之一：`RSR, LSL, RSL, LSR, RLR, LRL`。其中前四种称为 CSC（curve-straight-curve），后两种称为 CCC（curve-curve-curve）。
-
-总体计算流程：
-- 根据车辆的最小转弯半径 $r$（由最大曲率决定），在起点和终点分别构造两个“最大曲率圆”（左转圆或右转圆）。
-- 对于 CSC（RSR/LSL）轨迹，求解两圆之间的外切线切点；对于内切线情况（RSL/LSR），求解内切线切点；对于 CCC（RLR/LRL），需要求第三个过渡圆及三个圆之间的接触点。
-- 由切点得到三段原始运动的衔接点后，分别计算各段的弧长或直线长度。弧长通过公式 $L=R\times\theta$ 计算，其中 $\theta$ 为弧的转角（取值时注意优劣弧之分，需依据旋转方向与起止向量确定），直线段长度直接为两切点间的欧氏距离。
-
-关键计算要点（要实现的步骤与注意事项）：
-1. 计算圆心：
-	- 给定车辆位姿 $(x,y,\theta)$ 与转弯半径 $r$，右转（顺时针）圆心与左转（逆时针）圆心的坐标由下式给出：
-	  对右转（R）：
-	  $$x_c = x - r\cos b,\quad y_c = y - r\sin b,\quad b = a + \pi/2$$
-	  对左转（L）：
-	  $$x_c = x - r\cos b,\quad y_c = y - r\sin b,\quad b = a - \pi/2$$
-	  其中 $a$ 为车辆航向角（与 $x$ 轴正方向的夹角），$b$ 为车到圆心连线与 $x$ 轴的夹角。
-
-2. 计算切点（CSC、内外切线与CCC 的区别）：
-	- CSC（RSR/LSL）：基于两圆心连线求外切线，外切线与圆相切点即为切点，切线方向由连线角度与几何关系得到。
-	- 内切线（RSL/LSR）：构造过两圆心连线中点的辅助圆并与以 $r_1+r_2$ 为半径的圆求交，交点决定内切线方向，从而得到切点坐标（使用余弦定理和 atan2 获得相应角度）。
-	- CCC（RLR/LRL）：需求出第三个过渡圆的位置（起止圆心之间的距离须小于 $4r$ 才能构成 CCC），利用余弦定理和角度偏移计算过渡圆与起止圆的切接点。
-
-3. 可行性判断与最优解选择：
-	- 对于每种候选切线通常会有两组解（上/下交点），需要判断车辆在从起点沿弧到达切点时的航向与切线方向关系。可行切点应使车辆航向与切线方向夹角为 $0^\circ$（而非 $180^\circ$）。
-	- 计算每种轨迹的总长度（弧长之和加直线段长度），并选择长度最小的可行轨迹作为 Dubins 最短路径。
-
-4. 弧长计算：
-	- 弧长由转角 $\theta$ 与半径 $r$ 给出：$L=r\times\theta$。计算 $\theta$ 时需根据起止切点向量与转向方向（顺时针或逆时针）选择合适的角度范围，避免直接使用余弦定理得出错误的优/劣弧。
-
-实现提示：
-- 用 `atan2` 处理角度差并统一到 $[0,2\pi)$ 或 $(-\pi,\pi]$ 区间以便比较和累加。
-- 在计算内外切线与交点时，注意数值稳定性（例如两圆心几乎共线或距离接近边界情况），并在代码中处理临界情况（如无法构成某类轨迹时返回无解）。
-- 对 CCC 路径要检查起止圆心间距是否满足 $d<4r$ 的条件（$d=\|c_2-c_1\|$），否则跳过 CCC 计算。
-
-图示说明（可在 README 中加入图片文件或在文档中绘制示意图）：
-- 图 1：CSC 轨迹示例（LSL/RSR）
-- 图 2：CCC 轨迹示例（LRL/RLR）
-- 图 3：顺时针/逆时针圆心位置示意
-- 图 4：外切线与内切线切点几何示意
-
-该小结基于你提供的文字整理而成，概述了 Dubins 曲线的理论基础、六类候选轨迹的几何构造、切点求解方法与弧长计算要点。若你希望我将此小节整合成英文版、加入伪代码、或在 `dubins_main.m` 中添加可运行的示例并绘制示意图，请告诉我你更具体的需求。
-
+<table>
+	<tr>
+		<td align="center">LSL<br><img src="images/LSL.png" alt="LSL" width="300"></td>
+		<td align="center">LSR<br><img src="images/LSR.png" alt="LSR" width="300"></td>
+		<td align="center">RSL<br><img src="images/RSL.png" alt="RSL" width="300"></td>
+	</tr>
+	<tr>
+		<td align="center">RSR<br><img src="images/RSR.png" alt="RSR" width="300"></td>
+		<td align="center">RLR<br><img src="images/RLR.png" alt="RLR" width="300"></td>
+		<td align="center">LRL<br><img src="images/LRL.png" alt="LRL" width="300"></td>
+	</tr>
+</table>
